@@ -643,14 +643,9 @@ func (a *App) bpEnsureView(w *bpWs, t *bpTab) {
 			},
 		}
 		v, err := win.NewWebView(opts)
-		if err != nil && runtime.GOOS == "linux" {
-			// The session's store was refused (mygo's store_guard.go: an
-			// earlier open aborted the app, alma-releases#548): the tab
-			// browses in the default session rather than not at all.
-			log.Printf("[browser] session %q: %v; using the default session", sess.Name(), err)
-			opts.Page.Session = mygo.DefaultSession()
-			v, err = win.NewWebView(opts)
-		}
+		// Never fall back to the default session. A named environment carries
+		// its own cookies and proxy route, so a store failure must stay visible
+		// instead of silently reusing another environment's login state.
 		a.update(func() {
 			t.creating = false
 			if err != nil || v == nil {
