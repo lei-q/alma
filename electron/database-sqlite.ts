@@ -8045,14 +8045,14 @@ export class DatabaseService {
             SELECT m.thread_id, m.message_id
             FROM messages_fts
             JOIN messages_fts_map m ON m.fts_rowid = messages_fts.rowid
-            WHERE messages_fts MATCH ? AND m.thread_id NOT IN (${BOT_LANE_IDS_SQL})${scoped ? ' AND m.thread_id IN (SELECT id FROM chat_threads WHERE workspace_id = ?)' : ''}
+            WHERE messages_fts MATCH ? AND m.thread_id NOT IN (${BOT_LANE_IDS_SQL}) AND COALESCE(m.thread_id IN (SELECT id FROM chat_threads WHERE is_incognito = 1), 0) = 0${scoped ? ' AND m.thread_id IN (SELECT id FROM chat_threads WHERE workspace_id = ?)' : ''}
             ORDER BY messages_fts.rank
             LIMIT 1000
         `
             : `
             SELECT thread_id, message_id
             FROM messages_fts
-            WHERE messages_fts MATCH ? AND thread_id NOT IN (${BOT_LANE_IDS_SQL})${scoped ? ' AND thread_id IN (SELECT id FROM chat_threads WHERE workspace_id = ?)' : ''}
+            WHERE messages_fts MATCH ? AND thread_id NOT IN (${BOT_LANE_IDS_SQL}) AND COALESCE(thread_id IN (SELECT id FROM chat_threads WHERE is_incognito = 1), 0) = 0${scoped ? ' AND thread_id IN (SELECT id FROM chat_threads WHERE workspace_id = ?)' : ''}
             ORDER BY rank
             LIMIT 1000
         `;
@@ -8083,7 +8083,7 @@ export class DatabaseService {
                           `
             SELECT t.id FROM chat_threads_title_fts f
             JOIN chat_threads t ON t.rowid = f.rowid
-            WHERE chat_threads_title_fts MATCH ? AND LOWER(t.title) LIKE ? AND ${notBotLaneSql('t.')}${scoped ? ' AND t.workspace_id = ?' : ''}
+            WHERE chat_threads_title_fts MATCH ? AND LOWER(t.title) LIKE ? AND COALESCE(t.is_incognito, 0) = 0 AND ${notBotLaneSql('t.')}${scoped ? ' AND t.workspace_id = ?' : ''}
             LIMIT 100
         `
                       )
@@ -8096,7 +8096,7 @@ export class DatabaseService {
                       .prepare(
                           `
             SELECT id FROM chat_threads
-            WHERE LOWER(title) LIKE ? AND ${notBotLaneSql()}${scoped ? ' AND workspace_id = ?' : ''}
+            WHERE LOWER(title) LIKE ? AND COALESCE(is_incognito, 0) = 0 AND ${notBotLaneSql()}${scoped ? ' AND workspace_id = ?' : ''}
             LIMIT 100
         `
                       )

@@ -56,6 +56,8 @@ func TestSearchThreads(t *testing.T) {
 	thread(t, db, "t1", "Alpha", "{}")
 	thread(t, db, "t2", "About the NEEDLE", "{}")
 	thread(t, db, "t3", "Empty needle", "{}")
+	thread(t, db, "t4", "Hidden needle", "{}")
+	exec(t, db, `UPDATE chat_threads SET is_incognito = 1 WHERE id = 't4'`)
 	exec(t, db, `UPDATE chat_threads SET workspace_id = 'w1', updated_at = '2026-02-01T00:00:00.000Z' WHERE id = 't1'`)
 	for i := 0; i < 10; i++ {
 		id := "t1--m" + string(rune('0'+i))
@@ -71,6 +73,8 @@ func TestSearchThreads(t *testing.T) {
 		exec(t, db, `INSERT INTO chat_messages (id, thread_id, message, timestamp, created_at, updated_at) VALUES (?, 't2', '{"role":"user"}', ?, ?, ?)`,
 			"t2-"+string(rune('a'+i)), "2026-01-01T00:00:0"+string(rune('0'+i))+".000Z", ts, ts)
 	}
+	exec(t, db, `INSERT INTO chat_messages (id, thread_id, message, timestamp, created_at, updated_at) VALUES ('t4-m1', 't4', '{"role":"user"}', ?, ?, ?)`, ts, ts, ts)
+	exec(t, db, `INSERT INTO messages_fts (message_id, thread_id, content) VALUES ('t4-m1', 't4', 'the needle is hidden')`)
 
 	ids := func(v any) []string {
 		var out []string
@@ -82,6 +86,9 @@ func TestSearchThreads(t *testing.T) {
 	got := routetest.Want(t, reg, "GET", "/api/search/threads?q=+needle+&hits=9", "", 200)
 	if s := strings.Join(ids(got), ","); s != "t1,t2" {
 		t.Fatalf("order %s", s)
+	}
+	if strings.Contains(strings.Join(ids(got), ","), "t4") {
+		t.Fatal("incognito thread leaked into FTS search")
 	}
 	r1 := got.([]any)[0].(*jsonx.Object)
 	if r1.Val("workspaceName") != "Proj" || r1.Val("matchCount") != 1.0 || r1.Val("isGenerating") != false {

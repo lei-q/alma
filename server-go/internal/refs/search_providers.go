@@ -399,8 +399,12 @@ func (c *searchCtx) threadFTS(hits []candidate) ([]candidate, error) {
 	for _, h := range hits {
 		seen[h.Val("id")] = true
 	}
+	workspaceID := ""
+	if c.workspaceID != nil {
+		workspaceID = *c.workspaceID
+	}
 	fts, err := threadshttp.SearchThreads(c.db, c.query, threadshttp.SearchOpts{
-		Limit: max(1, min(50, c.limit*2)), ContextSize: 10, MaxPerThread: 21,
+		Limit: max(1, min(50, c.limit*2)), ContextSize: 10, MaxPerThread: 21, WorkspaceID: workspaceID,
 	})
 	if err != nil {
 		return nil, errDefer // Node's catch would keep the title hits; Go cannot tell why

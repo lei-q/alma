@@ -199,6 +199,21 @@ type resolver struct {
 	agents   func(ctx context.Context) (*jsonx.Object, error)
 }
 
+// privateThreadVisible keeps an incognito thread private to itself. An
+// explicit alma://thread reference from another thread must not turn the
+// hidden thread into model context, even when the URI was typed by the user.
+func (r *resolver) privateThreadVisible(id string) (bool, error) {
+	var inc int
+	err := r.tx.QueryRowContext(r.ctx, `SELECT COALESCE(is_incognito, 0) FROM chat_threads WHERE id = ?`, id).Scan(&inc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return inc == 0 || id == r.threadID, nil
+}
+
 // str is a text column as Node templates it; errNode for anything else.
 func str(v any) (string, error) {
 	s, ok := v.(string)
@@ -391,6 +406,13 @@ func (r *resolver) snippet(uri, id string) (*card, error) {
 	if err != nil {
 		return nil, err
 	}
+	visible, err := r.privateThreadVisible(threadID)
+	if err != nil {
+		return nil, err
+	}
+	if !visible {
+		return nil, nil
+	}
 	text, err := str(vals[2])
 	if err != nil {
 		return nil, err
@@ -468,6 +490,13 @@ func (r *resolver) message(uri, id string) (*card, error) {
 		return nil, nil
 	}
 	threadID, slot := id[:idx], id[idx+1:]
+	visible, err := r.privateThreadVisible(threadID)
+	if err != nil {
+		return nil, err
+	}
+	if !visible {
+		return nil, nil
+	}
 	m, err := threadshttp.MessageBySlot(r.tx, threadID, slot)
 	if err != nil || m == nil {
 		return nil, err
@@ -553,6 +582,13 @@ func (r *resolver) hostLabel(ws *jsonx.Object) (string, error) {
 func (r *resolver) thread(uri, id string) (*card, error) {
 	if r.full {
 		return nil, errNode // renderTranscript
+	}
+	visible, err := r.privateThreadVisible(id)
+	if err != nil {
+		return nil, err
+	}
+	if !visible {
+		return nil, nil
 	}
 	t, err := threadshttp.ThreadRow(r.tx, id)
 	if err != nil || t == nil {

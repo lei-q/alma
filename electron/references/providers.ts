@@ -73,6 +73,12 @@ function threadWorkspace(threadId: string | null | undefined): Workspace | undef
     return wsId ? databaseService.getWorkspaceById(wsId) : undefined;
 }
 
+function privateThreadVisible(targetThreadId: string, contextThreadId?: string | null): boolean {
+    const target = databaseService.getThreadById(targetThreadId);
+    if (!target?.isIncognito) return true;
+    return targetThreadId === contextThreadId;
+}
+
 function contextWorkspace(ctx: ReferenceContext): Workspace | undefined {
     if (ctx.workspaceId) {
         const ws = databaseService.getWorkspaceById(ctx.workspaceId);
@@ -234,9 +240,9 @@ const threadProvider: ReferenceProvider = {
         }
         return titleHits;
     },
-    async resolve(ref, { full }) {
+    async resolve(ref, { full }, ctx) {
         const thread = databaseService.getThreadById(ref.id);
-        if (!thread) return null;
+        if (!thread || !privateThreadVisible(thread.id, ctx.threadId)) return null;
         const withMessages = databaseService.getThreadWithMessages(ref.id);
         const messages = withMessages?.messages ?? [];
         const userCount = messages.filter(m => m.message.role === 'user').length;
@@ -324,9 +330,10 @@ const messageProvider: ReferenceProvider = {
         if (!query) return candidates.reverse().slice(0, limit);
         return rankCandidates(candidates, limit);
     },
-    async resolve(ref, { full }) {
+    async resolve(ref, { full }, ctx) {
         const parts = splitMessageId(ref.id);
         if (!parts) return null;
+        if (!privateThreadVisible(parts.threadId, ctx.threadId)) return null;
         const message = databaseService.resolveMessageBySlot(parts.threadId, parts.slotId);
         if (!message) return null;
         const thread = databaseService.getThreadById(parts.threadId);
@@ -382,9 +389,10 @@ const snippetProvider: ReferenceProvider = {
             local.length >= limit ? local : [...local, ...databaseService.listReferenceSnippets({ query, limit }).filter(r => !local.some(l => l.id === r.id))];
         return rows.slice(0, limit).map(s => snippetCandidate(s, query ? fuzzyScore(query, s.title, s.text) || 1 : 1));
     },
-    async resolve(ref, { full }) {
+    async resolve(ref, { full }, ctx) {
         const s = databaseService.getReferenceSnippet(ref.id);
         if (!s) return null;
+        if (!privateThreadVisible(s.thread_id, ctx.threadId)) return null;
         const thread = databaseService.getThreadById(s.thread_id);
         let sourceDrift = false;
         if (s.slot_id) {

@@ -334,7 +334,8 @@ func SearchThreads(db *sql.DB, keyword string, o SearchOpts) ([]any, error) {
             SELECT m.thread_id, m.message_id
             FROM messages_fts
             JOIN messages_fts_map m ON m.fts_rowid = messages_fts.rowid
-            WHERE messages_fts MATCH ? AND m.thread_id NOT IN (` + botlane.IDs + `)`
+            WHERE messages_fts MATCH ? AND m.thread_id NOT IN (` + botlane.IDs + `)
+              AND COALESCE(m.thread_id IN (SELECT id FROM chat_threads WHERE is_incognito = 1), 0) = 0`
 			if scoped {
 				ftsSQL += ` AND m.thread_id IN (SELECT id FROM chat_threads WHERE workspace_id = ?)`
 				args = append(args, workspaceID)
@@ -347,7 +348,8 @@ func SearchThreads(db *sql.DB, keyword string, o SearchOpts) ([]any, error) {
 			ftsSQL = `
             SELECT thread_id, message_id
             FROM messages_fts
-            WHERE messages_fts MATCH ? AND thread_id NOT IN (` + botlane.IDs + `)`
+            WHERE messages_fts MATCH ? AND thread_id NOT IN (` + botlane.IDs + `)
+              AND COALESCE(thread_id IN (SELECT id FROM chat_threads WHERE is_incognito = 1), 0) = 0`
 			if scoped {
 				ftsSQL += ` AND thread_id IN (SELECT id FROM chat_threads WHERE workspace_id = ?)`
 				args = append(args, workspaceID)
@@ -385,13 +387,13 @@ func SearchThreads(db *sql.DB, keyword string, o SearchOpts) ([]any, error) {
 
 		titleSQL := `
             SELECT id FROM chat_threads
-            WHERE LOWER(title) LIKE ? AND ` + botlane.NotLane("")
+            WHERE LOWER(title) LIKE ? AND COALESCE(is_incognito, 0) = 0 AND ` + botlane.NotLane("")
 		args = []any{"%" + lowerQuery + "%"}
 		if useThreadTitleFts(tx, lowerQuery) {
 			titleSQL = `
             SELECT t.id FROM chat_threads_title_fts f
             JOIN chat_threads t ON t.rowid = f.rowid
-            WHERE chat_threads_title_fts MATCH ? AND LOWER(t.title) LIKE ? AND ` + botlane.NotLane("t.")
+            WHERE chat_threads_title_fts MATCH ? AND LOWER(t.title) LIKE ? AND COALESCE(t.is_incognito, 0) = 0 AND ` + botlane.NotLane("t.")
 			args = []any{quoteFtsTrigram(lowerQuery), "%" + lowerQuery + "%"}
 		}
 		if scoped {
